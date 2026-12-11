@@ -1,6 +1,6 @@
 {
   "name": "haraka-plugin-known-senders",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Increase the reputation of recognized sender domains.",
   "files": [
     "CHANGELOG.md",
@@ -17,11 +17,11 @@
     "prettier": "npx prettier . --check",
     "prettier:fix": "npx prettier . --write --log-level=warn",
     "qlty": "qlty smells --all",
-    "test": "npm run test:types && node --test --test-force-exit test/*.js",
-    "test:coverage": "node --test --test-force-exit --experimental-test-coverage --test-coverage-include=\"index.js\" test/*.js",
+    "test": "npm run test:types && node --test test/*.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"index.js\" test/*.js",
     "versions": "npx npm-dep-mgr check",
     "versions:fix": "npx npm-dep-mgr update",
-    "test:coverage:lcov": "mkdir -p coverage && node --test --test-force-exit --experimental-test-coverage --test-coverage-include=\"index.js\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js",
+    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js",
     "test:types": "npm run types && tsc -p test/types",
     "types": "tsc -p tsconfig.json",
     "prepack": "npm run types"

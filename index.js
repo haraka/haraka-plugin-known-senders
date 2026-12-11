@@ -14,6 +14,26 @@ export function register() {
   this.register_hook('data_post', 'is_dkim_authenticated')
 }
 
+// Until the TLD lists load, every organizational domain is null. Haraka
+// catches a throw from a hook only while the hook runs synchronously, so a
+// throw after the await must be caught here or it stops the process.
+async function after_tlds_load(plugin, next, connection, check, ...args) {
+  try {
+    await tlds.ready
+  } catch (err) {
+    connection.logerror(plugin, `TLD lists failed to load: ${err.message}`)
+    return next()
+  }
+  if (!connection.transaction) return next()
+
+  try {
+    await check.call(plugin, next, connection, ...args)
+  } catch (err) {
+    connection.logerror(plugin, `${check.name}: ${err.message}`)
+    next()
+  }
+}
+
 export function load_sender_ini() {
   this.cfg = this.config.get('known-senders.ini', () => {
     this.load_sender_ini()
@@ -33,7 +53,11 @@ export function load_sender_ini() {
  *
  */
 
-export async function update_sender(next, connection) {
+export function update_sender(next, connection) {
+  after_tlds_load(this, next, connection, record_recipient_domains)
+}
+
+async function record_recipient_domains(next, connection) {
   let sender_od
   let rcpt_domains
 
@@ -42,8 +66,6 @@ export async function update_sender(next, connection) {
     next(null, null, sender_od, rcpt_domains)
   }
 
-  if (!connection) return errNext('no connection')
-  if (!connection.transaction) return errNext('no transaction')
   if (!connection.relaying) return next()
   const txn = connection.transaction
 
@@ -122,6 +144,10 @@ export function get_recipient_domains_by_txn(txn) {
  */
 
 export function is_authenticated(next, connection) {
+  after_tlds_load(this, next, connection, validate_sender)
+}
+
+function validate_sender(next, connection) {
   if (connection.relaying) return next()
 
   const sender_od = this.get_sender_domain_by_txn(connection.transaction)
@@ -135,14 +161,6 @@ export function is_authenticated(next, connection) {
   if (this.has_spf_match(sender_od, connection)) {
     connection.logdebug(this, `+spf: ${sender_od}`)
     return next(null, null, sender_od)
-  }
-
-  // Maybe: TLS verified domain?
-  if (connection.tls.verified) {
-    // TODO: get the CN and Subject Alternative Names of the cert
-    // then look for match with sender_od
-    connection.logdebug(this, `+tls: ${sender_od}`)
-    // return next(null, null, sender_od);
   }
 
   next()
@@ -183,7 +201,11 @@ export function already_matched(connection) {
   return res.pass && res.pass.length ? true : false
 }
 
-export async function check_recipient(next, connection, rcpt) {
+export function check_recipient(next, connection, rcpt) {
+  after_tlds_load(this, next, connection, lookup_recipient, rcpt)
+}
+
+async function lookup_recipient(next, connection, rcpt) {
   if (connection.relaying) return next()
 
   const errNext = (err) => {
@@ -218,7 +240,11 @@ export async function check_recipient(next, connection, rcpt) {
   }
 }
 
-export async function is_dkim_authenticated(next, connection) {
+export function is_dkim_authenticated(next, connection) {
+  after_tlds_load(this, next, connection, check_dkim_sender)
+}
+
+async function check_dkim_sender(next, connection) {
   if (connection.relaying) return next()
 
   let rcpt_ods = []
@@ -283,7 +309,6 @@ export async function is_dkim_authenticated(next, connection) {
     }
     next(null, null, rcpt_ods)
   } catch (err) {
-    connection.logerror(this, err)
     errNext(err)
   }
 }
@@ -326,7 +351,11 @@ export function has_spf_match(sender_od, connection) {
   if (spf && spf.domain && spf.result === 'Pass') {
     // scope=helo (HELO/EHLO)
     if (tlds.get_organizational_domain(spf.domain) === sender_od) {
-      connection.transaction.results.add(this, { sender: sender_od })
+      connection.transaction.results.add(this, {
+        sender: sender_od,
+        auth: 'spf',
+        emit: true,
+      })
       return true
     }
   }

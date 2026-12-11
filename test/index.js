@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { afterEach, before, beforeEach, describe, it } from 'node:test'
 
 import { Address } from '@haraka/email-address'
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
@@ -12,7 +12,7 @@ before(async () => {
 
 describe('register', () => {
   it('registers', () => {
-    const plugin = makePlugin('index')
+    makePlugin('index')
   })
 
   it('loads the config', () => {
@@ -114,6 +114,8 @@ describe('is_authenticated', () => {
     await new Promise((resolve) => {
       plugin.is_authenticated((null1, null2, sender_od) => {
         assert.equal(sender_od, 'helo-pass.com')
+        const res = connection.transaction.results.get(plugin.name)
+        assert.equal(res.auth, 'spf')
         resolve()
       }, connection)
     }, connection)
@@ -191,7 +193,7 @@ describe('update_sender', () => {
     })
   })
 
-  after(() => {
+  afterEach(() => {
     plugin.shutdown()
   })
 
@@ -327,7 +329,7 @@ describe('is_dkim_authenticated', () => {
     })
   })
 
-  after(() => {
+  afterEach(() => {
     plugin.shutdown()
   })
 
@@ -376,6 +378,24 @@ describe('is_dkim_authenticated', () => {
         resolve()
       }, connection)
     }, connection)
+  })
+
+  it('logs a redis error once', async () => {
+    const txn = connection.transaction
+
+    txn.mail_from = new Address('<user@sender.com>')
+    txn.results.push(plugin, { rcpt_ods: 'rcpt.com' })
+    txn.results.add({ name: 'dkim' }, { pass: ['sender.com'] })
+    plugin.db.multi = () => {
+      throw new Error('redis down')
+    }
+    const errors = []
+    connection.logerror = (plugin, msg) => errors.push(msg)
+
+    await new Promise((resolve) => {
+      plugin.is_dkim_authenticated(resolve, connection)
+    })
+    assert.equal(errors.length, 1)
   })
 
   it('skips if dkim pass domain does not match sender_od', async () => {
