@@ -1,8 +1,6 @@
-'use strict'
+import * as tlds from '@haraka/tld'
 
-const tlds = require('haraka-tld')
-
-exports.register = function () {
+export function register() {
   this.inherits('haraka-plugin-redis')
 
   this.load_sender_ini()
@@ -16,16 +14,14 @@ exports.register = function () {
   this.register_hook('data_post', 'is_dkim_authenticated')
 }
 
-exports.load_sender_ini = function () {
-  const plugin = this
-
-  plugin.cfg = plugin.config.get('known-senders.ini', function () {
-    plugin.load_sender_ini()
+export function load_sender_ini() {
+  this.cfg = this.config.get('known-senders.ini', () => {
+    this.load_sender_ini()
   })
 
-  if (plugin.cfg.ignored_ods === undefined) plugin.cfg.ignored_ods = {}
+  if (this.cfg.ignored_ods === undefined) this.cfg.ignored_ods = {}
 
-  plugin.merge_redis_ini()
+  this.merge_redis_ini()
 }
 
 /*
@@ -37,20 +33,15 @@ exports.load_sender_ini = function () {
  *
  */
 
-exports.update_sender = async function (next, connection, params) {
-  const plugin = this
-  // queue_ok arguments: next, connection, msg
-  // ok 1390590369 qp 634 (F82E2DD5-9238-41DC-BC95-9C3A02716AD2.1)
-
+export async function update_sender(next, connection) {
   let sender_od
   let rcpt_domains
 
-  function errNext(err) {
-    connection.logerror(plugin, `update_sender: ${err}`)
+  const errNext = (err) => {
+    connection.logerror(this, `update_sender: ${err}`)
     next(null, null, sender_od, rcpt_domains)
   }
 
-  // connection.loginfo(this, params);
   if (!connection) return errNext('no connection')
   if (!connection.transaction) return errNext('no transaction')
   if (!connection.relaying) return next()
@@ -58,8 +49,7 @@ exports.update_sender = async function (next, connection, params) {
 
   sender_od = this.get_sender_domain_by_txn(txn)
   if (!sender_od) return errNext('no sender domain')
-  if (sender_od in plugin.cfg.ignored_ods)
-    return errNext(`ignored(${sender_od})`)
+  if (sender_od in this.cfg.ignored_ods) return errNext(`ignored(${sender_od})`)
 
   rcpt_domains = this.get_recipient_domains_by_txn(txn)
   if (rcpt_domains.length === 0) {
@@ -88,7 +78,11 @@ exports.update_sender = async function (next, connection, params) {
   }
 }
 
-exports.get_sender_domain_by_txn = function (txn) {
+/**
+ * @param {any} txn
+ * @returns {string | null | undefined} the organizational domain of MAIL FROM
+ */
+export function get_sender_domain_by_txn(txn) {
   if (!txn.mail_from || !txn.mail_from.host) return
   const sender_od = tlds.get_organizational_domain(txn.mail_from.host)
   if (txn.mail_from.host !== sender_od) {
@@ -97,9 +91,11 @@ exports.get_sender_domain_by_txn = function (txn) {
   return sender_od
 }
 
-exports.get_recipient_domains_by_txn = function (txn) {
-  const plugin = this
-
+/**
+ * @param {any} txn
+ * @returns {string[]} the unique organizational domains of the recipients
+ */
+export function get_recipient_domains_by_txn(txn) {
   const rcpt_domains = []
   if (!txn.rcpt_to) return rcpt_domains
 
@@ -108,12 +104,9 @@ exports.get_recipient_domains_by_txn = function (txn) {
     const rcpt_od = tlds.get_organizational_domain(element.host)
     if (!rcpt_od) continue
     if (element.host !== rcpt_od) {
-      plugin.loginfo(`rcpt: ${element.host} -> ${rcpt_od}`)
+      this.loginfo(`rcpt: ${element.host} -> ${rcpt_od}`)
     }
-    if (rcpt_domains.indexOf(rcpt_od) === -1) {
-      // not a duplicate, add to the list
-      rcpt_domains.push(rcpt_od)
-    }
+    if (!rcpt_domains.includes(rcpt_od)) rcpt_domains.push(rcpt_od)
   }
   return rcpt_domains
 }
@@ -128,9 +121,7 @@ exports.get_recipient_domains_by_txn = function (txn) {
  * their recipients have ever sent mail to their domain.
  */
 
-// early checks, on the mail hook
-exports.is_authenticated = function (next, connection, params) {
-  // only validate inbound messages
+export function is_authenticated(next, connection) {
   if (connection.relaying) return next()
 
   const sender_od = this.get_sender_domain_by_txn(connection.transaction)
@@ -157,14 +148,22 @@ exports.is_authenticated = function (next, connection, params) {
   next()
 }
 
-exports.get_validated_sender_od = function (connection) {
+/**
+ * @param {any} connection
+ * @returns {string | undefined} the sender OD that FCrDNS, SPF or DKIM validated
+ */
+export function get_validated_sender_od(connection) {
   if (!connection || !connection.transaction) return
   const txn_res = connection.transaction.results.get(this.name)
   if (!txn_res) return
   return txn_res.sender
 }
 
-exports.get_rcpt_ods = function (connection) {
+/**
+ * @param {any} connection
+ * @returns {string[]} the recipient ODs seen in this transaction
+ */
+export function get_rcpt_ods(connection) {
   if (!connection) return []
   if (!connection.transaction) return []
 
@@ -174,17 +173,17 @@ exports.get_rcpt_ods = function (connection) {
   return txn_r.rcpt_ods
 }
 
-exports.already_matched = function (connection) {
+/**
+ * @param {any} connection
+ * @returns {boolean} a recipient OD already matched a known sender
+ */
+export function already_matched(connection) {
   const res = connection.transaction.results.get(this)
   if (!res) return false
   return res.pass && res.pass.length ? true : false
 }
 
-exports.check_recipient = async function (next, connection, rcpt) {
-  // rcpt is a valid local email address. Some rcpt_to.* plugin has
-  // accepted it.
-
-  // inbound only
+export async function check_recipient(next, connection, rcpt) {
   if (connection.relaying) return next()
 
   const errNext = (err) => {
@@ -219,18 +218,17 @@ exports.check_recipient = async function (next, connection, rcpt) {
   }
 }
 
-exports.is_dkim_authenticated = async function (next, connection) {
-  const plugin = this
+export async function is_dkim_authenticated(next, connection) {
   if (connection.relaying) return next()
 
   let rcpt_ods = []
 
-  function errNext(err) {
-    connection.logerror(plugin, `is_dkim_authenticated: ${err}`)
+  const errNext = (err) => {
+    connection.logerror(this, `is_dkim_authenticated: ${err}`)
     next(null, null, rcpt_ods)
   }
-  function infoNext(msg) {
-    connection.loginfo(plugin, `is_dkim_authenticated: ${msg}`)
+  const infoNext = (msg) => {
+    connection.loginfo(this, `is_dkim_authenticated: ${msg}`)
     next(null, null, rcpt_ods)
   }
 
@@ -290,7 +288,12 @@ exports.is_dkim_authenticated = async function (next, connection) {
   }
 }
 
-exports.has_fcrdns_match = function (sender_od, connection) {
+/**
+ * @param {string | null | undefined} sender_od
+ * @param {any} connection
+ * @returns {boolean} the FCrDNS host shares the sender OD
+ */
+export function has_fcrdns_match(sender_od, connection) {
   if (!sender_od) return false
   const fcrdns = connection.results.get('fcrdns')
   if (!fcrdns) return false
@@ -312,7 +315,12 @@ exports.has_fcrdns_match = function (sender_od, connection) {
   return true
 }
 
-exports.has_spf_match = function (sender_od, connection) {
+/**
+ * @param {string | null | undefined} sender_od
+ * @param {any} connection
+ * @returns {boolean} an SPF pass (HELO or MAIL FROM) shares the sender OD
+ */
+export function has_spf_match(sender_od, connection) {
   if (!sender_od) return false
   let spf = connection.results.get('spf')
   if (spf && spf.domain && spf.result === 'Pass') {
