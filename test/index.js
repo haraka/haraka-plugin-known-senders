@@ -1,14 +1,8 @@
 import assert from 'node:assert'
-import { afterEach, before, beforeEach, describe, it } from 'node:test'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 
 import { Address } from '@haraka/email-address'
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
-import * as tlds from '@haraka/tld'
-
-// Until the TLD lists load, get_organizational_domain() returns null
-before(async () => {
-  await tlds.ready
-})
 
 describe('register', () => {
   it('registers', () => {

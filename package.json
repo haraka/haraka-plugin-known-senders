@@ -1,6 +1,6 @@
 {
   "name": "haraka-plugin-known-senders",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Increase the reputation of recognized sender domains.",
   "files": [
     "CHANGELOG.md",
@@ -52,7 +52,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@haraka/tld": "^2.0.1",
+    "@haraka/tld": "^2.1.0",
     "haraka-plugin-redis": "^3.0.0"
   },
   "prettier": {

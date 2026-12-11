@@ -14,16 +14,9 @@ export function register() {
   this.register_hook('data_post', 'is_dkim_authenticated')
 }
 
-// Until the TLD lists load, every organizational domain is null. Haraka
-// catches a throw from a hook only while the hook runs synchronously, so a
-// throw after the await must be caught here or it stops the process.
-async function after_tlds_load(plugin, next, connection, check, ...args) {
-  try {
-    await tlds.ready
-  } catch (err) {
-    connection.logerror(plugin, `TLD lists failed to load: ${err.message}`)
-    return next()
-  }
+// Haraka catches a throw from a hook only while the hook runs synchronously,
+// so an async check's rejection must be caught here or it stops the process.
+async function run_check(plugin, next, connection, check, ...args) {
   if (!connection.transaction) return next()
 
   try {
@@ -54,7 +47,7 @@ export function load_sender_ini() {
  */
 
 export function update_sender(next, connection) {
-  after_tlds_load(this, next, connection, record_recipient_domains)
+  run_check(this, next, connection, record_recipient_domains)
 }
 
 async function record_recipient_domains(next, connection) {
@@ -144,7 +137,7 @@ export function get_recipient_domains_by_txn(txn) {
  */
 
 export function is_authenticated(next, connection) {
-  after_tlds_load(this, next, connection, validate_sender)
+  run_check(this, next, connection, validate_sender)
 }
 
 function validate_sender(next, connection) {
@@ -202,7 +195,7 @@ export function already_matched(connection) {
 }
 
 export function check_recipient(next, connection, rcpt) {
-  after_tlds_load(this, next, connection, lookup_recipient, rcpt)
+  run_check(this, next, connection, lookup_recipient, rcpt)
 }
 
 async function lookup_recipient(next, connection, rcpt) {
@@ -241,7 +234,7 @@ async function lookup_recipient(next, connection, rcpt) {
 }
 
 export function is_dkim_authenticated(next, connection) {
-  after_tlds_load(this, next, connection, check_dkim_sender)
+  run_check(this, next, connection, check_dkim_sender)
 }
 
 async function check_dkim_sender(next, connection) {
