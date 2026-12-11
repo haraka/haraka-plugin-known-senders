@@ -1,13 +1,11 @@
-const assert = require('node:assert')
-const { describe, it, after, before, beforeEach } = require('node:test')
+import assert from 'node:assert'
+import { after, before, beforeEach, describe, it } from 'node:test'
 
-const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
-const tlds = require('haraka-tld')
+import { Address } from '@haraka/email-address'
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import * as tlds from '@haraka/tld'
 
-// haraka-tld loads its TLD data asynchronously; without this, the early
-// tests call get_organizational_domain() before the data is loaded and
-// it returns null.
+// Until the TLD lists load, get_organizational_domain() returns null
 before(async () => {
   await tlds.ready
 })
