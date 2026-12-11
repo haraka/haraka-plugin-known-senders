@@ -10,8 +10,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(spf): HELO match sets auth and emit
 - fix(dkim): log a redis error once
 - chore: delete commented-out TLS check
-- chore: add .DS_Store to .gitignore
-- chore(test): exit without --test-force-exit
 
 ### [2.0.0] - 2026-12-11
 
