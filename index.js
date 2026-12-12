@@ -54,8 +54,8 @@ async function record_recipient_domains(next, connection) {
   let sender_od
   let rcpt_domains
 
-  const errNext = (err) => {
-    connection.logerror(this, `update_sender: ${err}`)
+  const skipNext = (reason) => {
+    connection.logdebug(this, `update_sender: skip, ${reason}`)
     next(null, null, sender_od, rcpt_domains)
   }
 
@@ -63,12 +63,13 @@ async function record_recipient_domains(next, connection) {
   const txn = connection.transaction
 
   sender_od = this.get_sender_domain_by_txn(txn)
-  if (!sender_od) return errNext('no sender domain')
-  if (sender_od in this.cfg.ignored_ods) return errNext(`ignored(${sender_od})`)
+  if (!sender_od) return skipNext('no sender domain')
+  if (sender_od in this.cfg.ignored_ods)
+    return skipNext(`ignored(${sender_od})`)
 
   rcpt_domains = this.get_recipient_domains_by_txn(txn)
   if (rcpt_domains.length === 0) {
-    return errNext(`no rcpt ODs for ${sender_od}`)
+    return skipNext(`no rcpt ODs for ${sender_od}`)
   }
 
   // within this function, the sender is a local domain
@@ -205,8 +206,13 @@ async function lookup_recipient(next, connection, rcpt) {
     connection.logerror(this, `check_recipient: ${err}`)
     next()
   }
+  const skipNext = (reason) => {
+    connection.logdebug(this, `check_recipient: skip, ${reason}`)
+    next()
+  }
 
-  if (!rcpt.host) return errNext('rcpt.host unset?')
+  // a bare RCPT TO:<postmaster> has no host
+  if (!rcpt.host) return skipNext('no rcpt host')
 
   // reduce the host portion of the email address to an OD
   const rcpt_od = tlds.get_organizational_domain(rcpt.host)
@@ -217,7 +223,8 @@ async function lookup_recipient(next, connection, rcpt) {
   // if no validated sender domain, there's nothing to do...yet
   const sender_od = this.get_validated_sender_od(connection)
   if (!sender_od) return next()
-  if (sender_od in this.cfg.ignored_ods) return errNext(`ignored(${sender_od})`)
+  if (sender_od in this.cfg.ignored_ods)
+    return skipNext(`ignored(${sender_od})`)
 
   // The sender OD is validated, check Redis for a match
   try {
@@ -258,7 +265,7 @@ async function check_dkim_sender(next, connection) {
   let sender_od = this.get_validated_sender_od(connection)
   if (!sender_od) {
     sender_od = this.get_sender_domain_by_txn(connection.transaction)
-    if (!sender_od) return errNext('no sender_od')
+    if (!sender_od) return infoNext('no sender_od')
   }
   if (sender_od in this.cfg.ignored_ods)
     return infoNext(`ignored(${sender_od})`)
