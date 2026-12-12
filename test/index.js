@@ -171,6 +171,17 @@ describe('check_recipient', () => {
       )
     })
   })
+
+  it('skips a hostless recipient without an error', async () => {
+    const plugin = makePlugin('index', { register: false })
+    const errors = []
+    connection.logerror = (p, msg) => errors.push(msg)
+
+    await new Promise((resolve) => {
+      plugin.check_recipient(resolve, connection, new Address('<postmaster>'))
+    })
+    assert.deepEqual(errors, [])
+  })
 })
 
 describe('update_sender', () => {
@@ -229,6 +240,26 @@ describe('update_sender', () => {
       }, connection)
     }, connection)
   })
+
+  for (const [desc, from, rcpts] of [
+    ['a null sender', '<>', ['<jane@test1.com>']],
+    ['an ignored sender OD', '<johndoe@gmail.com>', ['<jane@test1.com>']],
+    ['no recipient ODs', '<johndoe@example.com>', []],
+  ]) {
+    it(`skips ${desc} without an error`, async () => {
+      const errors = []
+      connection.logerror = (p, msg) => errors.push(msg)
+      connection.transaction.mail_from = new Address(from)
+      for (const rcpt of rcpts) {
+        connection.transaction.rcpt_to.push(new Address(rcpt))
+      }
+
+      await new Promise((resolve) => {
+        plugin.update_sender(resolve, connection)
+      })
+      assert.deepEqual(errors, [])
+    })
+  }
 })
 
 describe('get_rcpt_ods', () => {
@@ -372,6 +403,20 @@ describe('is_dkim_authenticated', () => {
         resolve()
       }, connection)
     }, connection)
+  })
+
+  it('skips a null sender without an error', async () => {
+    const txn = connection.transaction
+
+    txn.mail_from = new Address('<>')
+    txn.results.push(plugin, { rcpt_ods: 'rcpt.com' })
+    const errors = []
+    connection.logerror = (p, msg) => errors.push(msg)
+
+    await new Promise((resolve) => {
+      plugin.is_dkim_authenticated(resolve, connection)
+    })
+    assert.deepEqual(errors, [])
   })
 
   it('logs a redis error once', async () => {
